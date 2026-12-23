@@ -40,7 +40,7 @@ const BACKDROP_COLORS: Record<
 };
 
 const CAMERA_DIRS: Record<CameraPreset, THREE.Vector3> = {
-  hero: new THREE.Vector3(1.15, 0.85, 1.38).normalize(),
+  hero: new THREE.Vector3(1.15, 0.82, 1.42).normalize(),
   front: new THREE.Vector3(0, 0.14, 1).normalize(),
   back: new THREE.Vector3(0, 0.14, -1).normalize(),
   left: new THREE.Vector3(-1, 0.14, 0).normalize(),
@@ -48,6 +48,10 @@ const CAMERA_DIRS: Record<CameraPreset, THREE.Vector3> = {
   top: new THREE.Vector3(0, 1, 0.05).normalize(),
   bottom: new THREE.Vector3(0, -1, 0.08).normalize(),
 };
+
+// Fixed zoomed-out studio framing so every box style opens at the exact same position & zoom
+const FIXED_CAM_TARGET = new THREE.Vector3(0, 0.78, 0);
+const FIXED_CAM_DIST = 6.9;
 
 // Pre-allocated scratch helpers (zero GC inside frame loop)
 const _targetPos = new THREE.Vector3();
@@ -186,7 +190,7 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(
         0.1,
         80
       );
-      camera.position.set(4.5, 3.6, 5.4);
+      camera.position.copy(FIXED_CAM_TARGET).addScaledVector(CAMERA_DIRS.hero, FIXED_CAM_DIST);
 
       // Sculpted Pack Arrow studio lighting: bright front-left key, cool soft shadow side, diagonal back-right floor shadow
       const hemi = new THREE.HemisphereLight(0xffffff, 0xc4c9ce, 0.54);
@@ -259,7 +263,7 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(
       controls.enableDamping = !isSoftwareGl;
       controls.dampingFactor = 0.08;
       controls.minDistance = 1.6;
-      controls.maxDistance = 20;
+      controls.maxDistance = 30;
       controls.maxPolarAngle = Math.PI * 0.495;
       controls.autoRotate = false;
       controls.autoRotateSpeed = 1.4;
@@ -370,11 +374,26 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(
         _box3.getSize(_size);
         _box3.getCenter(_center);
 
-        const maxDim = Math.max(_size.x, _size.y, _size.z, 1.2);
-        const dist = maxDim * (preset === 'top' || preset === 'bottom' ? 2.05 : 2.0);
-        const dir = CAMERA_DIRS[preset] || CAMERA_DIRS.hero;
+        // Center the full box in the exact middle of the viewport
         _targetLook.copy(_center);
-        _targetPos.copy(_center).addScaledVector(dir, dist);
+
+        // Compute generous zoomed-out distance across BOTH vertical & horizontal FOV
+        // so tall, wide, or diagonal open boxes always show completely even in narrow split view.
+        const fovRad = THREE.MathUtils.degToRad(camera.fov);
+        const tanHalfV = Math.tan(fovRad / 2);
+        const aspect = Math.max(0.45, camera.aspect || 1);
+        const tanHalfH = tanHalfV * aspect;
+
+        // Effective bounding radius projected onto camera plane (generous padding factor 1.55)
+        const radius = Math.sqrt(_size.x * _size.x + _size.y * _size.y + _size.z * _size.z) * 0.5;
+        const distV = radius / Math.max(0.18, tanHalfV);
+        const distH = radius / Math.max(0.18, tanHalfH);
+        const fitDist = Math.max(distV, distH) * 1.18;
+        // Floor at a comfortable zoomed-out studio distance so selecting smaller boxes never zooms in
+        const dist = Math.max(FIXED_CAM_DIST, fitDist);
+
+        const dir = CAMERA_DIRS[preset] || CAMERA_DIRS.hero;
+        _targetPos.copy(_targetLook).addScaledVector(dir, dist);
 
         // Keep soft studio shadow sized proportionally to the current container footprint
         const footprint = Math.max(_size.x, _size.z, 1.0);
@@ -546,7 +565,7 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(
       eng.rig = rig;
 
       if (styleChanged) {
-        eng.fitCamera(cameraPreset, true);
+        eng.fitCamera('hero', true);
       } else {
         eng.shadowPlane.scale.setScalar(
           Math.max(0.65, Math.max(design.dimensions.length, design.dimensions.width) / 220)

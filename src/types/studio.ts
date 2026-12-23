@@ -17,6 +17,11 @@ export type BoxStyleId =
   | 'sleeve-tray'
   | 'pillow-box'
   | 'shipping-rsc'
+  | 'cigarette-box'
+  | 'display-tray'
+  | 'display-box'
+  | 'dispenser-box'
+  | 'tear-display'
   // Food packaging (4)
   | 'bakery-window'
   | 'pizza-box'

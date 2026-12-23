@@ -285,7 +285,7 @@ function buildSculptedPouchSurface(
 
     // Horizontal profile: completely flat along side heat-seals, broad smooth face across center
     const uInner = Math.max(0, Math.min(1, (u - sideSeal) / (1 - sideSeal * 2)));
-    const hBase = Math.sin(uInner * Math.PI);
+    const hBase = Math.max(0, Math.sin(uInner * Math.PI));
     const hProfile = Math.pow(hBase, 0.42); // fuller, flatter studio pouch face (not pointy)
 
     // Vertical profile: flat top header, gentle sleek stand-up gusset taper down to rounded base
@@ -296,7 +296,7 @@ function buildSculptedPouchSurface(
         // Smooth shoulder easing into flat top header
         const topEase = Math.sin(Math.min(1, (1 - vt) / 0.14) * (Math.PI / 2));
         // Sleek filled stand-up silhouette: slightly fuller near the bottom third, flat straight edges
-        const bodySwell = 0.56 + 0.44 * Math.pow(1 - vt, 0.65);
+        const bodySwell = 0.56 + 0.44 * Math.pow(Math.max(0, 1 - vt), 0.65);
         // Subtle inward pinch right at the very bottom seam so the pouch sits flush on the floor
         const footTuck = vt < 0.06 ? 0.88 + 0.12 * (vt / 0.06) : 1.0;
         vProfile = bodySwell * topEase * footTuck;
@@ -329,10 +329,10 @@ function buildPillowHalf(L: number, W: number, H: number, zSign: 1 | -1): THREE.
   for (let i = 0; i < pos.count; i++) {
     const px = pos.getX(i);
     const py = pos.getY(i);
-    const u = (px + L / 2) / L; // 0..1
-    const v = (py + H / 2) / H; // 0..1
-    const swellX = Math.sin(u * Math.PI);
-    const swellY = Math.sin(v * Math.PI);
+    const u = THREE.MathUtils.clamp((px + L / 2) / L, 0, 1); // 0..1
+    const v = THREE.MathUtils.clamp((py + H / 2) / H, 0, 1); // 0..1
+    const swellX = Math.max(0, Math.sin(u * Math.PI));
+    const swellY = Math.max(0, Math.sin(v * Math.PI));
     // Curve pillow arch slightly inward on ends
     const z = zSign * (W * 0.55 * swellX * Math.pow(swellY, 0.45));
     pos.setZ(i, z);
@@ -680,11 +680,11 @@ export function buildFoldableBox(
       const uv = geo.attributes.uv;
       for (let i = 0; i < pos.count; i++) {
         const u = (pos.getX(i) + pLen / 2) / pLen; // 0..1 left -> right
-        const v = (pos.getY(i) + pHeight / 2) / pHeight; // 0..1 bottom -> top
+        const v = THREE.MathUtils.clamp((pos.getY(i) + pHeight / 2) / pHeight, 0, 1); // 0..1 bottom -> top
         // Smooth vertical lens arch: crisp zero-thickness flat top & bottom edges, plump curved belly across midline
-        const vSwell = Math.sin(v * Math.PI);
+        const vSwell = Math.max(0, Math.sin(v * Math.PI));
         // Very subtle longitudinal pillow softness so faces feel natural, never blocky
-        const uSoft = 0.94 + 0.06 * Math.sin(u * Math.PI);
+        const uSoft = 0.94 + 0.06 * Math.max(0, Math.sin(THREE.MathUtils.clamp(u, 0, 1) * Math.PI));
         const z = zSign * (pDepth * 0.52 * Math.pow(vSwell, 0.88) * uSoft);
         // Subtle inward pinch at the mid-side opening creating the gentle crescent smile line
         const edgeX = pos.getX(i);
@@ -708,7 +708,7 @@ export function buildFoldableBox(
       for (let iv = 0; iv <= segV; iv++) {
         const v = iv / segV;
         const y = v * pHeight;
-        const vSwell = Math.sin(v * Math.PI);
+        const vSwell = Math.max(0, Math.sin(v * Math.PI));
         const maxZ = pDepth * 0.52 * Math.pow(vSwell, 0.88) * 0.94;
         // Classic concave pillow end tuck bowing gently inward toward the box center
         const tuckDepth = crescentBulge * 0.58 * Math.pow(vSwell, 0.92);
@@ -771,7 +771,7 @@ export function buildFoldableBox(
       const pts: THREE.Vector3[] = [];
       for (let i = 0; i <= 24; i++) {
         const v = i / 24;
-        const vSwell = Math.sin(v * Math.PI);
+        const vSwell = Math.max(0, Math.sin(v * Math.PI));
         const z = zSign * (pDepth * 0.52 * Math.pow(vSwell, 0.88) * 0.94 + 0.002);
         pts.push(new THREE.Vector3(xSign * (pLen / 2), v * pHeight, z));
       }
@@ -807,6 +807,937 @@ export function buildFoldableBox(
       _pBox.setFromObject(root);
       if (!_pBox.isEmpty() && Number.isFinite(_pBox.min.y)) {
         root.position.y -= _pBox.min.y;
+      }
+    };
+    return { root, applyFold, disposables, interactiveMeshes };
+  }
+
+  // 3b. CIGARETTE BOX (Flip-top pack w/ beveled side cut, inner thumb-notch collar & 2-piece flat dieline!)
+  if (style === 'cigarette-box') {
+    const frontMats = matFor('front', state.dimensions.length, state.dimensions.height);
+    const backMats = matFor('back', state.dimensions.length, state.dimensions.height);
+    const leftMats = matFor('left', state.dimensions.width, state.dimensions.height);
+    const rightMats = matFor('right', state.dimensions.width, state.dimensions.height);
+    const lidMats = matFor('lid', state.dimensions.length, state.dimensions.width);
+    const lidFrontMats = matFor('lid-front', state.dimensions.length, state.dimensions.height * 0.26);
+    const botMats = matFor('bottom', state.dimensions.length, state.dimensions.width);
+    const collarMats = matFor('collar', state.dimensions.length, state.dimensions.height * 0.42);
+    [frontMats, backMats, leftMats, rightMats, lidMats, lidFrontMats, botMats, collarMats].forEach((m) => {
+      m.outside.side = THREE.DoubleSide;
+      m.inside.side = THREE.DoubleSide;
+    });
+
+    const lidFrontH = Math.max(0.2, H * 0.26);
+    const frontH = H - lidFrontH;
+
+    const flatGroup = new THREE.Group();
+    const packGroup = new THREE.Group();
+    root.add(flatGroup, packGroup);
+
+    const creaseMat = new THREE.LineBasicMaterial({ color: 0x8ea69a, transparent: true, opacity: 0.55 });
+    disposables.materials.push(creaseMat);
+
+    // --- A) FLAT STATE (Exact Image 2 two-piece layout: main blank left + inner collar right!) ---
+    const fScale = 0.62;
+    const fL = L * fScale;
+    const fW = W * fScale;
+    const fH = H * fScale;
+    const fSide = Math.max(0.18, fW * 0.92);
+    const fEar = Math.min(fSide * 0.72, 0.2);
+    const fLidF = Math.max(0.2, fH * 0.26);
+    const fFrontH = fH - fLidF;
+    const fNotch = Math.min(fSide * 0.65, fH * 0.16);
+    const fTabH = Math.max(0.15, fW * 0.56);
+    const fTabIn = fL * 0.18;
+
+    const yBotTab = 0;
+    const yFrontB = fTabH;
+    const yFrontT = yFrontB + fFrontH;
+    const yBackB = yFrontT + fW;
+    const yBackT = yBackB + fH;
+    const yLidF = yBackT + fW;
+    const yLidEdge = yLidF + fLidF;
+    const yEarPeak = yLidEdge + fEar;
+
+    const mainBlankShape = new THREE.Shape();
+    mainBlankShape.moveTo(-fL / 2 - fSide, yEarPeak);
+    mainBlankShape.lineTo(-fL / 2, yLidEdge);
+    mainBlankShape.lineTo(fL / 2, yLidEdge);
+    mainBlankShape.lineTo(fL / 2 + fSide, yEarPeak);
+    mainBlankShape.lineTo(fL / 2 + fSide, yBackB + 0.04);
+    mainBlankShape.lineTo(fL / 2 + fSide * 0.2, yBackB - fW * 0.52);
+    mainBlankShape.lineTo(fL / 2 + fSide, yFrontT - fNotch);
+    mainBlankShape.lineTo(fL / 2 + fSide, yFrontB + 0.05);
+    mainBlankShape.lineTo(fL / 2, yFrontB);
+    mainBlankShape.lineTo(fL / 2 - fTabIn, yFrontB);
+    mainBlankShape.lineTo(fL / 2 - fTabIn, yBotTab);
+    mainBlankShape.lineTo(-fL / 2 + fTabIn, yBotTab);
+    mainBlankShape.lineTo(-fL / 2 + fTabIn, yFrontB);
+    mainBlankShape.lineTo(-fL / 2, yFrontB);
+    mainBlankShape.lineTo(-fL / 2 - fSide, yFrontB + 0.05);
+    mainBlankShape.lineTo(-fL / 2 - fSide, yFrontT - fNotch);
+    mainBlankShape.lineTo(-fL / 2 - fSide * 0.2, yBackB - fW * 0.52);
+    mainBlankShape.lineTo(-fL / 2 - fSide, yBackB + 0.04);
+    mainBlankShape.closePath();
+
+    const mainBlankGeo = new THREE.ExtrudeGeometry(mainBlankShape, { depth: T * 0.55, bevelEnabled: false });
+    const mbPos = mainBlankGeo.attributes.position;
+    const mbUv = mainBlankGeo.attributes.uv;
+    const mbW = fL + fSide * 2;
+    for (let i = 0; i < mbPos.count; i++) {
+      mbUv.setXY(i, (mbPos.getX(i) + mbW / 2) / mbW, mbPos.getY(i) / yEarPeak);
+    }
+    mbUv.needsUpdate = true;
+    mainBlankGeo.translate(-fSide * 0.85, 0, -T * 0.275);
+    disposables.geometries.push(mainBlankGeo);
+
+    const mainBlankMesh = new THREE.Mesh(mainBlankGeo, [backMats.outside, edgeMat]);
+    mainBlankMesh.castShadow = true;
+    mainBlankMesh.receiveShadow = true;
+    mainBlankMesh.userData = { panelId: 'back', face: 'outside' as FaceSide };
+    flatGroup.add(mainBlankMesh);
+    interactiveMeshes.push(mainBlankMesh);
+
+    const addFlatLine = (x1: number, y1: number, x2: number, y2: number, ox = -fSide * 0.85) => {
+      const lg = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(x1 + ox, y1, T * 0.29),
+        new THREE.Vector3(x2 + ox, y2, T * 0.29),
+      ]);
+      disposables.geometries.push(lg);
+      flatGroup.add(new THREE.Line(lg, creaseMat));
+    };
+    [yFrontB, yFrontT, yBackB, yBackT, yLidF].forEach((yy) => addFlatLine(-fL / 2, yy, fL / 2, yy));
+    addFlatLine(-fL / 2, yFrontB, -fL / 2, yLidEdge);
+    addFlatLine(fL / 2, yFrontB, fL / 2, yLidEdge);
+
+    // Standalone Inner Collar strip (upper right matching Image 2!)
+    const fColSide = fSide * 0.68;
+    const fColW = fL + fColSide * 2;
+    const fColH = Math.max(0.32, fH * 0.42);
+    const fNotchW = fL * 0.44;
+    const fNotchD = fColH * 0.44;
+    const fNotchR = Math.min(0.055, fNotchW * 0.22, fNotchD * 0.35);
+
+    const colFlatShape = new THREE.Shape();
+    colFlatShape.moveTo(-fColW / 2, 0);
+    colFlatShape.lineTo(fColW / 2, 0);
+    colFlatShape.lineTo(fColW / 2, fColH);
+    colFlatShape.lineTo(fNotchW / 2, fColH);
+    colFlatShape.lineTo(fNotchW / 2, fColH - fNotchD + fNotchR);
+    colFlatShape.quadraticCurveTo(fNotchW / 2, fColH - fNotchD, fNotchW / 2 - fNotchR, fColH - fNotchD);
+    colFlatShape.lineTo(-fNotchW / 2 + fNotchR, fColH - fNotchD);
+    colFlatShape.quadraticCurveTo(-fNotchW / 2, fColH - fNotchD, -fNotchW / 2, fColH - fNotchD + fNotchR);
+    colFlatShape.lineTo(-fNotchW / 2, fColH);
+    colFlatShape.lineTo(-fColW / 2, fColH);
+    colFlatShape.closePath();
+
+    const colFlatGeo = new THREE.ExtrudeGeometry(colFlatShape, { depth: T * 0.55, bevelEnabled: false });
+    const cfPos = colFlatGeo.attributes.position;
+    const cfUv = colFlatGeo.attributes.uv;
+    for (let i = 0; i < cfPos.count; i++) {
+      cfUv.setXY(i, (cfPos.getX(i) + fColW / 2) / fColW, cfPos.getY(i) / fColH);
+    }
+    cfUv.needsUpdate = true;
+    colFlatGeo.translate(0, 0, -T * 0.275);
+    disposables.geometries.push(colFlatGeo);
+
+    const colOffsetX = fL / 2 + fSide + fColW / 2 + 0.16;
+    const colOffsetY = yBackT - fColH * 0.25;
+    const colFlatMesh = new THREE.Mesh(colFlatGeo, [collarMats.outside, edgeMat]);
+    colFlatMesh.position.set(colOffsetX, colOffsetY, 0);
+    colFlatMesh.castShadow = true;
+    colFlatMesh.receiveShadow = true;
+    colFlatMesh.userData = { panelId: 'collar', face: 'outside' as FaceSide };
+    flatGroup.add(colFlatMesh);
+    interactiveMeshes.push(colFlatMesh);
+
+    // --- B) 3D FOLDED / HINGED FLIP-TOP PACK (Exact Image 1!) ---
+    // Helper to extrude a vertical polygon in the (z, y) plane centered on X = 0
+    const makeSideWall = (shape: THREE.Shape, matOut: THREE.Material) => {
+      const g = new THREE.ExtrudeGeometry(shape, { depth: T, bevelEnabled: false });
+      g.translate(0, 0, -T / 2);
+      g.rotateY(-Math.PI / 2);
+      const p = g.attributes.position;
+      const uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) {
+        uv.setXY(i, (p.getZ(i) + W / 2) / W, p.getY(i) / H);
+      }
+      uv.needsUpdate = true;
+      disposables.geometries.push(g);
+      const m = new THREE.Mesh(g, [matOut, edgeMat]);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      return m;
+    };
+
+    // Body bottom panel
+    const botSlab = createSlab(L, W, T, botMats, 'bottom', disposables, interactiveMeshes);
+    botSlab.position.set(0, T / 2, 0);
+    packGroup.add(botSlab);
+
+    // Body back wall (full height H, outside -Y rotated to -Z outward)
+    const backSlab = createSlab(L, H, T, backMats, 'back', disposables, interactiveMeshes, Math.PI, 0);
+    backSlab.position.set(0, H / 2, -W / 2 + T / 2);
+    backSlab.rotation.x = Math.PI / 2;
+    packGroup.add(backSlab);
+
+    // Body front wall (cut height frontH, outside -Y rotated to +Z outward)
+    const frontSlab = createSlab(L, frontH, T, frontMats, 'front', disposables, interactiveMeshes);
+    frontSlab.position.set(0, frontH / 2, W / 2 - T / 2);
+    frontSlab.rotation.x = -Math.PI / 2;
+    packGroup.add(frontSlab);
+
+    // Body beveled side walls (front height -> rear full height H)
+    const bodySideShape = new THREE.Shape();
+    bodySideShape.moveTo(-W / 2, 0);
+    bodySideShape.lineTo(W / 2, 0);
+    bodySideShape.lineTo(W / 2, frontH);
+    bodySideShape.lineTo(-W / 2, H);
+    bodySideShape.closePath();
+
+    const leftWallMesh = makeSideWall(bodySideShape, leftMats.outside);
+    leftWallMesh.position.x = -L / 2 + T / 2;
+    leftWallMesh.userData = { panelId: 'left', face: 'outside' as FaceSide };
+    const rightWallMesh = makeSideWall(bodySideShape, rightMats.outside);
+    rightWallMesh.position.x = L / 2 - T / 2;
+    rightWallMesh.userData = { panelId: 'right', face: 'outside' as FaceSide };
+    packGroup.add(leftWallMesh, rightWallMesh);
+    interactiveMeshes.push(leftWallMesh, rightWallMesh);
+
+    // Inner Collar / Shoulder Insert (protruding cleanly above front wall with rounded U-shaped thumb cutout!)
+    const inset = T * 1.12;
+    const cL = L - inset * 2;
+    const cW = W - inset * 2;
+    const cBotY = frontH * 0.42;
+    const cTopY = frontH + lidFrontH * 0.56;
+    const cH = cTopY - cBotY;
+    const cNotchW = cL * 0.44;
+    const cNotchD = lidFrontH * 0.54;
+    const cNotchR = Math.min(0.055, cNotchW * 0.24, cNotchD * 0.4);
+
+    const collarFrontShape = new THREE.Shape();
+    collarFrontShape.moveTo(-cL / 2, 0);
+    collarFrontShape.lineTo(cL / 2, 0);
+    collarFrontShape.lineTo(cL / 2, cH);
+    collarFrontShape.lineTo(cNotchW / 2, cH);
+    collarFrontShape.lineTo(cNotchW / 2, cH - cNotchD + cNotchR);
+    collarFrontShape.quadraticCurveTo(cNotchW / 2, cH - cNotchD, cNotchW / 2 - cNotchR, cH - cNotchD);
+    collarFrontShape.lineTo(-cNotchW / 2 + cNotchR, cH - cNotchD);
+    collarFrontShape.quadraticCurveTo(-cNotchW / 2, cH - cNotchD, -cNotchW / 2, cH - cNotchD + cNotchR);
+    collarFrontShape.lineTo(-cNotchW / 2, cH);
+    collarFrontShape.lineTo(-cL / 2, cH);
+    collarFrontShape.closePath();
+
+    const cf3dGeo = new THREE.ExtrudeGeometry(collarFrontShape, { depth: T * 0.65, bevelEnabled: false });
+    const cf3dPos = cf3dGeo.attributes.position;
+    const cf3dUv = cf3dGeo.attributes.uv;
+    for (let i = 0; i < cf3dPos.count; i++) {
+      cf3dUv.setXY(i, (cf3dPos.getX(i) + cL / 2) / cL, cf3dPos.getY(i) / cH);
+    }
+    cf3dUv.needsUpdate = true;
+    cf3dGeo.translate(0, 0, -T * 0.325);
+    disposables.geometries.push(cf3dGeo);
+
+    const collarFrontMesh = new THREE.Mesh(cf3dGeo, [collarMats.outside, edgeMat]);
+    collarFrontMesh.position.set(0, cBotY, W / 2 - inset - T * 0.32);
+    collarFrontMesh.castShadow = true;
+    collarFrontMesh.receiveShadow = true;
+    collarFrontMesh.userData = { panelId: 'collar', face: 'outside' as FaceSide };
+    packGroup.add(collarFrontMesh);
+    interactiveMeshes.push(collarFrontMesh);
+
+    // Collar side wings tucked neatly inside left & right walls
+    const wingGeo = new THREE.BoxGeometry(T * 0.6, cH * 0.96, cW);
+    disposables.geometries.push(wingGeo);
+    [-1, 1].forEach((sideSign) => {
+      const wm = new THREE.Mesh(wingGeo, collarMats.outside);
+      wm.position.set(sideSign * (cL / 2 - T * 0.3), cBotY + cH * 0.48, 0);
+      wm.castShadow = true;
+      wm.receiveShadow = true;
+      packGroup.add(wm);
+    });
+
+    // Recessed inner collar top lip shadow deck (gives realistic solid pack interior from Image 1)
+    const deckGeo = new THREE.BoxGeometry(cL - T, T * 0.6, cW - T);
+    const deckMat = collarMats.inside.clone();
+    disposables.geometries.push(deckGeo);
+    disposables.materials.push(deckMat);
+    const deckMesh = new THREE.Mesh(deckGeo, deckMat);
+    deckMesh.position.set(0, frontH + lidFrontH * 0.24, 0);
+    packGroup.add(deckMesh);
+
+    // Hinged Flip-Top Lid pivoting at rear top crease (0, H, -W/2)
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, H, -W / 2);
+    packGroup.add(lidPivot);
+
+    const lidTopSlab = createSlab(L, W, T, lidMats, 'lid', disposables, interactiveMeshes);
+    lidTopSlab.position.set(0, -T / 2, W / 2);
+    lidTopSlab.rotation.x = Math.PI;
+    lidPivot.add(lidTopSlab);
+
+    const lidFrontSlab = createSlab(L, lidFrontH, T, lidFrontMats, 'lid-front', disposables, interactiveMeshes);
+    lidFrontSlab.position.set(0, -lidFrontH / 2, W - T / 2);
+    lidFrontSlab.rotation.x = -Math.PI / 2;
+    lidPivot.add(lidFrontSlab);
+
+    // Lid complementary beveled triangular side walls meeting body side cut flush when closed
+    const lidSideShape = new THREE.Shape();
+    lidSideShape.moveTo(0, 0);
+    lidSideShape.lineTo(W, 0);
+    lidSideShape.lineTo(W, -lidFrontH);
+    lidSideShape.closePath();
+
+    const makeLidSide = (matOut: THREE.Material) => {
+      const g = new THREE.ExtrudeGeometry(lidSideShape, { depth: T, bevelEnabled: false });
+      g.translate(0, 0, -T / 2);
+      g.rotateY(-Math.PI / 2);
+      disposables.geometries.push(g);
+      const m = new THREE.Mesh(g, [matOut, edgeMat]);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      return m;
+    };
+    const lidLeftSide = makeLidSide(leftMats.outside);
+    lidLeftSide.position.x = -L / 2 + T / 2;
+    const lidRightSide = makeLidSide(rightMats.outside);
+    lidRightSide.position.x = L / 2 - T / 2;
+    lidPivot.add(lidLeftSide, lidRightSide);
+
+    // Subtle interior center crease line inside the open back wall (matching Image 1)
+    const backCreaseGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, frontH + 0.02, -W / 2 + T + 0.002),
+      new THREE.Vector3(0, H - 0.01, -W / 2 + T + 0.002),
+    ]);
+    disposables.geometries.push(backCreaseGeo);
+    packGroup.add(new THREE.Line(backCreaseGeo, creaseMat));
+
+    const _cBox = new THREE.Box3();
+    const applyFold = (f: number) => {
+      const showFlat = f < 0.35;
+      flatGroup.visible = showFlat;
+      packGroup.visible = !showFlat;
+      if (!showFlat) {
+        const lidP = phase(f, 0.35, 1.0);
+        // Open wide at f=0.35 (~-112 deg), showcase Image 1 angle at f=0.68 (~-62 deg), flush closed at f=1.0 (0 deg)
+        lidPivot.rotation.x = THREE.MathUtils.lerp(-Math.PI * 0.62, 0, lidP);
+      }
+      root.position.y = 0;
+      root.updateMatrixWorld(true);
+      _cBox.setFromObject(root);
+      if (!_cBox.isEmpty() && Number.isFinite(_cBox.min.y)) {
+        root.position.y -= _cBox.min.y;
+      }
+    };
+    return { root, applyFold, disposables, interactiveMeshes };
+  }
+
+  // 3c. COUNTER DISPLAY TRAY (Continuous articulated hinged folding from flat sheet on floor!)
+  if (style === 'display-tray') {
+    const frontMats = matFor('front', state.dimensions.length, state.dimensions.height * 0.44);
+    const backMats = matFor('back', state.dimensions.length, state.dimensions.height);
+    const hdrMats = matFor('lid', state.dimensions.length, state.dimensions.height * 0.64);
+    const leftMats = matFor('left', state.dimensions.width, state.dimensions.height);
+    const rightMats = matFor('right', state.dimensions.width, state.dimensions.height);
+    const botMats = matFor('bottom', state.dimensions.length, state.dimensions.width);
+    [frontMats, backMats, hdrMats, leftMats, rightMats, botMats].forEach((m) => {
+      m.outside.side = THREE.DoubleSide;
+      m.inside.side = THREE.DoubleSide;
+    });
+
+    const frontH = Math.max(0.28, H * 0.44);
+    const headerH = Math.max(0.46, H * 0.64);
+    const totalBackH = H + headerH;
+    const rHdr = Math.min(L * 0.16, headerH * 0.46);
+    const earW = Math.min(W * 0.38, frontH * 0.92);
+
+    // Base flat on the floor
+    const bot = createSlab(L, W, T, botMats, 'bottom', disposables, interactiveMeshes);
+    bot.position.set(0, T / 2, 0);
+    root.add(bot);
+
+    // Back wall + rounded arched header hinged along -Z edge (rotX: 0 -> +PI/2)
+    const backShape = new THREE.Shape();
+    backShape.moveTo(-L / 2, 0);
+    backShape.lineTo(L / 2, 0);
+    backShape.lineTo(L / 2, -(totalBackH - rHdr));
+    backShape.quadraticCurveTo(L / 2, -totalBackH, L / 2 - rHdr, -totalBackH);
+    backShape.lineTo(-L / 2 + rHdr, -totalBackH);
+    backShape.quadraticCurveTo(-L / 2, -totalBackH, -L / 2, -(totalBackH - rHdr));
+    backShape.closePath();
+
+    const backGeo = new THREE.ExtrudeGeometry(backShape, { depth: T, bevelEnabled: false });
+    backGeo.translate(0, 0, -T / 2);
+    backGeo.rotateX(Math.PI / 2);
+    const bp = backGeo.attributes.position;
+    const bu = backGeo.attributes.uv;
+    for (let i = 0; i < bp.count; i++) {
+      bu.setXY(i, (bp.getX(i) + L / 2) / L, -bp.getZ(i) / totalBackH);
+    }
+    bu.needsUpdate = true;
+    disposables.geometries.push(backGeo);
+
+    const bPivot = new THREE.Group();
+    bPivot.position.set(0, T / 2, -W / 2);
+    const backMesh = new THREE.Mesh(backGeo, [hdrMats.outside, edgeMat]);
+    backMesh.castShadow = true;
+    backMesh.receiveShadow = true;
+    backMesh.userData = { panelId: 'lid', face: 'outside' as FaceSide };
+    bPivot.add(backMesh);
+    root.add(bPivot);
+    interactiveMeshes.push(backMesh);
+
+    // Front lip hinged along +Z edge (rotX: 0 -> -PI/2)
+    const fPivot = new THREE.Group();
+    fPivot.position.set(0, T / 2, W / 2);
+    const fWall = createSlab(L, frontH, T, frontMats, 'front', disposables, interactiveMeshes);
+    fWall.position.set(0, 0, frontH / 2);
+    fPivot.add(fWall);
+
+    // Front corner lock tabs hinged along +-L/2 of front lip (slightly inset to avoid z-fighting side walls)
+    const fEarL = new THREE.Group();
+    fEarL.position.set(-L / 2 + T * 0.95, 0, frontH / 2);
+    const fEarLSlab = createSlab(earW, frontH * 0.94, T * 0.85, frontMats, 'front', disposables, interactiveMeshes);
+    fEarLSlab.position.set(-earW / 2, 0, 0);
+    fEarL.add(fEarLSlab);
+    fPivot.add(fEarL);
+
+    const fEarR = new THREE.Group();
+    fEarR.position.set(L / 2 - T * 0.95, 0, frontH / 2);
+    const fEarRSlab = createSlab(earW, frontH * 0.94, T * 0.85, frontMats, 'front', disposables, interactiveMeshes);
+    fEarRSlab.position.set(earW / 2, 0, 0);
+    fEarR.add(fEarRSlab);
+    fPivot.add(fEarR);
+    root.add(fPivot);
+
+    // Left & right diagonal sloped side walls lying FLAT in XZ plane, pivoting up smoothly!
+    const makeSlopeFlap = (dirX: -1 | 1, matOut: THREE.Material, panelId: string) => {
+      const sh = new THREE.Shape();
+      sh.moveTo(0, -W / 2);
+      sh.lineTo(dirX * H, -W / 2);
+      sh.lineTo(dirX * frontH, W / 2);
+      sh.lineTo(0, W / 2);
+      sh.closePath();
+
+      const g = new THREE.ExtrudeGeometry(sh, { depth: T, bevelEnabled: false });
+      g.translate(0, 0, -T / 2);
+      g.rotateX(Math.PI / 2);
+      const p = g.attributes.position;
+      const uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) {
+        uv.setXY(i, (p.getZ(i) + W / 2) / W, Math.abs(p.getX(i)) / H);
+      }
+      uv.needsUpdate = true;
+      disposables.geometries.push(g);
+
+      const m = new THREE.Mesh(g, [matOut, edgeMat]);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      m.userData = { panelId, face: 'outside' as FaceSide };
+      interactiveMeshes.push(m);
+      return m;
+    };
+
+    const lPivot = new THREE.Group();
+    lPivot.position.set(-L / 2, T / 2, 0);
+    lPivot.add(makeSlopeFlap(-1, leftMats.outside, 'left'));
+    root.add(lPivot);
+
+    const rPivot = new THREE.Group();
+    rPivot.position.set(L / 2, T / 2, 0);
+    rPivot.add(makeSlopeFlap(1, rightMats.outside, 'right'));
+    root.add(rPivot);
+
+    const _dtBox = new THREE.Box3();
+    const applyFold = (f: number) => {
+      const earP = phase(f, 0.04, 0.42);
+      const frontP = phase(f, 0.16, 0.68);
+      const sideP = phase(f, 0.24, 0.78);
+      const backP = phase(f, 0.30, 0.90);
+
+      fEarL.rotation.z = -earP * (Math.PI / 2);
+      fEarR.rotation.z = earP * (Math.PI / 2);
+      fPivot.rotation.x = -frontP * (Math.PI / 2);
+      lPivot.rotation.z = -sideP * (Math.PI / 2);
+      rPivot.rotation.z = sideP * (Math.PI / 2);
+      bPivot.rotation.x = backP * (Math.PI / 2);
+
+      root.position.y = 0;
+      root.updateMatrixWorld(true);
+      _dtBox.setFromObject(root);
+      if (!_dtBox.isEmpty() && Number.isFinite(_dtBox.min.y)) {
+        root.position.y -= _dtBox.min.y;
+      }
+    };
+    return { root, applyFold, disposables, interactiveMeshes };
+  }
+
+  // 3d. RETAIL DISPLAY BOX (Continuous articulated hinged folding w/ tall tapered header & U-scoop front!)
+  if (style === 'display-box') {
+    const frontMats = matFor('front', state.dimensions.length, state.dimensions.height);
+    const backMats = matFor('back', state.dimensions.length, state.dimensions.height);
+    const hdrMats = matFor('lid', state.dimensions.length, state.dimensions.height * 0.85);
+    const leftMats = matFor('left', state.dimensions.width, state.dimensions.height);
+    const rightMats = matFor('right', state.dimensions.width, state.dimensions.height);
+    const botMats = matFor('bottom', state.dimensions.length, state.dimensions.width);
+    [frontMats, backMats, hdrMats, leftMats, rightMats, botMats].forEach((m) => {
+      m.outside.side = THREE.DoubleSide;
+      m.inside.side = THREE.DoubleSide;
+    });
+
+    const headerH = Math.max(0.65, H * 0.85);
+    const totalBackH = H + headerH;
+    const shoulderY = H + headerH * 0.55;
+    const uW = L * 0.52;
+    const uD = H * 0.48;
+    const uR = Math.min(0.11, uW * 0.24, uD * 0.36);
+
+    const bot = createSlab(L, W, T, botMats, 'bottom', disposables, interactiveMeshes);
+    bot.position.set(0, T / 2, 0);
+    root.add(bot);
+
+    // Back wall + tall tapered header hinged along -Z (rotX: 0 -> +PI/2)
+    const bShape = new THREE.Shape();
+    bShape.moveTo(-L / 2, 0);
+    bShape.lineTo(L / 2, 0);
+    bShape.lineTo(L / 2, -shoulderY);
+    bShape.lineTo(L * 0.34, -totalBackH);
+    bShape.lineTo(-L * 0.34, -totalBackH);
+    bShape.lineTo(-L / 2, -shoulderY);
+    bShape.closePath();
+
+    const bGeo = new THREE.ExtrudeGeometry(bShape, { depth: T, bevelEnabled: false });
+    bGeo.translate(0, 0, -T / 2);
+    bGeo.rotateX(Math.PI / 2);
+    const bp = bGeo.attributes.position;
+    const bu = bGeo.attributes.uv;
+    for (let i = 0; i < bp.count; i++) {
+      bu.setXY(i, (bp.getX(i) + L / 2) / L, -bp.getZ(i) / totalBackH);
+    }
+    bu.needsUpdate = true;
+    disposables.geometries.push(bGeo);
+
+    const bPivot = new THREE.Group();
+    bPivot.position.set(0, T / 2, -W / 2);
+    const bMesh = new THREE.Mesh(bGeo, [hdrMats.outside, edgeMat]);
+    bMesh.castShadow = true;
+    bMesh.receiveShadow = true;
+    bMesh.userData = { panelId: 'lid', face: 'outside' as FaceSide };
+    bPivot.add(bMesh);
+    root.add(bPivot);
+    interactiveMeshes.push(bMesh);
+
+    // Front wall with deep U-scoop cutout hinged along +Z (rotX: 0 -> -PI/2)
+    const frShape = new THREE.Shape();
+    frShape.moveTo(-L / 2, 0);
+    frShape.lineTo(L / 2, 0);
+    frShape.lineTo(L / 2, H);
+    frShape.lineTo(uW / 2, H);
+    frShape.lineTo(uW / 2, H - uD + uR);
+    frShape.quadraticCurveTo(uW / 2, H - uD, uW / 2 - uR, H - uD);
+    frShape.lineTo(-uW / 2 + uR, H - uD);
+    frShape.quadraticCurveTo(-uW / 2, H - uD, -uW / 2, H - uD + uR);
+    frShape.lineTo(-uW / 2, H);
+    frShape.lineTo(-L / 2, H);
+    frShape.closePath();
+
+    const frGeo = new THREE.ExtrudeGeometry(frShape, { depth: T, bevelEnabled: false });
+    frGeo.translate(0, 0, -T / 2);
+    frGeo.rotateX(Math.PI / 2);
+    const frp = frGeo.attributes.position;
+    const fru = frGeo.attributes.uv;
+    for (let i = 0; i < frp.count; i++) {
+      fru.setXY(i, (frp.getX(i) + L / 2) / L, frp.getZ(i) / H);
+    }
+    fru.needsUpdate = true;
+    disposables.geometries.push(frGeo);
+
+    const fPivot = new THREE.Group();
+    fPivot.position.set(0, T / 2, W / 2);
+    const frMesh = new THREE.Mesh(frGeo, [frontMats.outside, edgeMat]);
+    frMesh.castShadow = true;
+    frMesh.receiveShadow = true;
+    frMesh.userData = { panelId: 'front', face: 'outside' as FaceSide };
+    fPivot.add(frMesh);
+    root.add(fPivot);
+    interactiveMeshes.push(frMesh);
+
+    // Left & right full-height side walls hinged along +-L/2 (rotZ: 0 -> -+PI/2)
+    const lPivot = new THREE.Group();
+    lPivot.position.set(-L / 2, T / 2, 0);
+    const lWall = createSlab(H, W, T, leftMats, 'left', disposables, interactiveMeshes);
+    lWall.position.set(-H / 2, 0, 0);
+    lPivot.add(lWall);
+    root.add(lPivot);
+
+    const rPivot = new THREE.Group();
+    rPivot.position.set(L / 2, T / 2, 0);
+    const rWall = createSlab(H, W, T, rightMats, 'right', disposables, interactiveMeshes);
+    rWall.position.set(H / 2, 0, 0);
+    rPivot.add(rWall);
+    root.add(rPivot);
+
+    const _dbBox = new THREE.Box3();
+    const applyFold = (f: number) => {
+      const sideP = phase(f, 0.12, 0.66);
+      const frontP = phase(f, 0.24, 0.78);
+      const backP = phase(f, 0.32, 0.90);
+
+      lPivot.rotation.z = -sideP * (Math.PI / 2);
+      rPivot.rotation.z = sideP * (Math.PI / 2);
+      fPivot.rotation.x = -frontP * (Math.PI / 2);
+      bPivot.rotation.x = backP * (Math.PI / 2);
+
+      root.position.y = 0;
+      root.updateMatrixWorld(true);
+      _dbBox.setFromObject(root);
+      if (!_dbBox.isEmpty() && Number.isFinite(_dbBox.min.y)) {
+        root.position.y -= _dbBox.min.y;
+      }
+    };
+    return { root, applyFold, disposables, interactiveMeshes };
+  }
+
+  // 3e. DISPENSER DISPLAY BOX (Continuous articulated hinged folding w/ front arch, top tuck lid & curved scoop tray!)
+  if (style === 'dispenser-box') {
+    const frontMats = matFor('front', state.dimensions.length, state.dimensions.height);
+    const backMats = matFor('back', state.dimensions.length, state.dimensions.height);
+    const leftMats = matFor('left', state.dimensions.width, state.dimensions.height);
+    const rightMats = matFor('right', state.dimensions.width, state.dimensions.height);
+    const lidMats = matFor('lid', state.dimensions.length, state.dimensions.width);
+    const trayMats = matFor('bottom', state.dimensions.length, state.dimensions.width * 1.65);
+    [frontMats, backMats, leftMats, rightMats, lidMats, trayMats].forEach((m) => {
+      m.outside.side = THREE.DoubleSide;
+      m.inside.side = THREE.DoubleSide;
+    });
+
+    const archRx = L * 0.44;
+    const archRy = Math.min(H * 0.34, L * 0.48);
+    const trayOut = Math.max(0.46, W * 0.64);
+    const finH = Math.min(archRy * 0.85, H * 0.24);
+    const tuckH = Math.max(0.22, W * 0.36);
+    const dustH = Math.max(0.24, W * 0.52);
+
+    const bot = createSlab(L, W, T, trayMats, 'bottom', disposables, interactiveMeshes);
+    bot.position.set(0, T / 2, 0);
+    root.add(bot);
+
+    // Back wall -> Top Lid -> Front Tuck Lip hinged chain along -Z (rotX: 0 -> +PI/2)
+    const bPivot = new THREE.Group();
+    bPivot.position.set(0, T / 2, -W / 2);
+    const backWall = createSlab(L, H, T, backMats, 'back', disposables, interactiveMeshes, Math.PI, 0);
+    backWall.position.set(0, 0, -H / 2);
+    bPivot.add(backWall);
+
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, 0, -H);
+    const topLid = createSlab(L, W, T, lidMats, 'lid', disposables, interactiveMeshes);
+    topLid.position.set(0, 0, -W / 2);
+    lidPivot.add(topLid);
+
+    const tuckPivot = new THREE.Group();
+    tuckPivot.position.set(0, T * 0.45, -W + T * 0.95);
+    const tuckSlab = createSlab(L * 0.96, tuckH, T * 0.9, lidMats, 'lid', disposables, interactiveMeshes);
+    tuckSlab.position.set(0, 0, -tuckH / 2);
+    tuckPivot.add(tuckSlab);
+    lidPivot.add(tuckPivot);
+    bPivot.add(lidPivot);
+    root.add(bPivot);
+
+    // Left & right side walls + top dust flaps hinged along +-L/2
+    const lPivot = new THREE.Group();
+    lPivot.position.set(-L / 2, T / 2, 0);
+    const lWall = createSlab(H, W, T, leftMats, 'left', disposables, interactiveMeshes);
+    lWall.position.set(-H / 2, 0, 0);
+    const lDustPivot = new THREE.Group();
+    lDustPivot.position.set(-H + T * 0.9, 0, 0);
+    const lDustSlab = createSlab(dustH, W * 0.94, T * 0.85, leftMats, 'left', disposables, interactiveMeshes);
+    lDustSlab.position.set(-dustH / 2, 0, 0);
+    lDustPivot.add(lDustSlab);
+    lPivot.add(lWall, lDustPivot);
+    root.add(lPivot);
+
+    const rPivot = new THREE.Group();
+    rPivot.position.set(L / 2, T / 2, 0);
+    const rWall = createSlab(H, W, T, rightMats, 'right', disposables, interactiveMeshes);
+    rWall.position.set(H / 2, 0, 0);
+    const rDustPivot = new THREE.Group();
+    rDustPivot.position.set(H - T * 0.9, 0, 0);
+    const rDustSlab = createSlab(dustH, W * 0.94, T * 0.85, rightMats, 'right', disposables, interactiveMeshes);
+    rDustSlab.position.set(dustH / 2, 0, 0);
+    rDustPivot.add(rDustSlab);
+    rPivot.add(rWall, rDustPivot);
+    root.add(rPivot);
+
+    // Front wall with wide semicircular arch cutout hinged along +Z (rotX: 0 -> -PI/2)
+    const archFrontShape = new THREE.Shape();
+    archFrontShape.moveTo(-L / 2, 0);
+    archFrontShape.lineTo(-archRx, 0);
+    archFrontShape.absellipse(0, 0, archRx, archRy, Math.PI, 0, true, 0);
+    archFrontShape.lineTo(L / 2, 0);
+    archFrontShape.lineTo(L / 2, H);
+    archFrontShape.lineTo(-L / 2, H);
+    archFrontShape.closePath();
+
+    const afGeo = new THREE.ExtrudeGeometry(archFrontShape, { depth: T, bevelEnabled: false, curveSegments: 28 });
+    afGeo.translate(0, 0, -T / 2);
+    afGeo.rotateX(Math.PI / 2);
+    const afp = afGeo.attributes.position;
+    const afu = afGeo.attributes.uv;
+    for (let i = 0; i < afp.count; i++) {
+      afu.setXY(i, (afp.getX(i) + L / 2) / L, afp.getZ(i) / H);
+    }
+    afu.needsUpdate = true;
+    disposables.geometries.push(afGeo);
+
+    const fPivot = new THREE.Group();
+    fPivot.position.set(0, T / 2, W / 2);
+    const afMesh = new THREE.Mesh(afGeo, [frontMats.outside, edgeMat]);
+    afMesh.castShadow = true;
+    afMesh.receiveShadow = true;
+    afMesh.userData = { panelId: 'front', face: 'outside' as FaceSide };
+    fPivot.add(afMesh);
+    root.add(fPivot);
+    interactiveMeshes.push(afMesh);
+
+    // Curved projecting bottom scoop tray + quarter-circle retainer fins anchored flat on +Z front lip
+    const scoopShape = new THREE.Shape();
+    scoopShape.moveTo(-L / 2, 0);
+    scoopShape.lineTo(L / 2, 0);
+    scoopShape.lineTo(L / 2, trayOut * 0.25);
+    scoopShape.quadraticCurveTo(0, trayOut * 1.48, -L / 2, trayOut * 0.25);
+    scoopShape.closePath();
+
+    const scoopGeo = new THREE.ExtrudeGeometry(scoopShape, { depth: T, bevelEnabled: false, curveSegments: 28 });
+    scoopGeo.translate(0, 0, -T / 2);
+    scoopGeo.rotateX(Math.PI / 2);
+    const sp = scoopGeo.attributes.position;
+    const su = scoopGeo.attributes.uv;
+    for (let i = 0; i < sp.count; i++) {
+      su.setXY(i, (sp.getX(i) + L / 2) / L, sp.getZ(i) / (trayOut * 1.2));
+    }
+    su.needsUpdate = true;
+    disposables.geometries.push(scoopGeo);
+
+    const scoopPivot = new THREE.Group();
+    scoopPivot.position.set(0, T / 2, W / 2);
+    const scoopMesh = new THREE.Mesh(scoopGeo, [trayMats.inside, edgeMat]);
+    scoopMesh.castShadow = true;
+    scoopMesh.receiveShadow = true;
+    scoopMesh.userData = { panelId: 'bottom', face: 'outside' as FaceSide };
+    scoopPivot.add(scoopMesh);
+    interactiveMeshes.push(scoopMesh);
+
+    const makeFin = (dirX: -1 | 1) => {
+      const sh = new THREE.Shape();
+      sh.moveTo(0, 0);
+      sh.lineTo(dirX * finH, 0);
+      sh.quadraticCurveTo(dirX * finH * 0.92, trayOut * 0.72, 0, trayOut * 0.85);
+      sh.closePath();
+      const g = new THREE.ExtrudeGeometry(sh, { depth: T * 0.85, bevelEnabled: false, curveSegments: 20 });
+      g.translate(0, 0, -T * 0.425);
+      g.rotateX(Math.PI / 2);
+      disposables.geometries.push(g);
+      const m = new THREE.Mesh(g, [trayMats.inside, edgeMat]);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      return m;
+    };
+    const finLPivot = new THREE.Group();
+    finLPivot.position.set(-L / 2, 0, 0);
+    finLPivot.add(makeFin(-1));
+    const finRPivot = new THREE.Group();
+    finRPivot.position.set(L / 2, 0, 0);
+    finRPivot.add(makeFin(1));
+    scoopPivot.add(finLPivot, finRPivot);
+    root.add(scoopPivot);
+
+    const _dpBox = new THREE.Box3();
+    const applyFold = (f: number) => {
+      const dustP = phase(f, 0.36, 0.66);
+      const wallP = phase(f, 0.12, 0.50);
+      const lidP = phase(f, 0.56, 0.86);
+      const tuckP = phase(f, 0.72, 0.96);
+      const finP = phase(f, 0.44, 0.86);
+      const scoopP = phase(f, 0.30, 0.72);
+
+      lPivot.rotation.z = -wallP * (Math.PI / 2);
+      rPivot.rotation.z = wallP * (Math.PI / 2);
+      lDustPivot.rotation.z = -dustP * (Math.PI / 2);
+      rDustPivot.rotation.z = dustP * (Math.PI / 2);
+      bPivot.rotation.x = wallP * (Math.PI / 2);
+      fPivot.rotation.x = -wallP * (Math.PI / 2);
+      lidPivot.rotation.x = lidP * (Math.PI / 2);
+      tuckPivot.rotation.x = tuckP * (Math.PI / 2);
+      scoopPivot.visible = f > 0.24;
+      scoopPivot.rotation.x = -(1 - scoopP) * (Math.PI / 2);
+      finLPivot.rotation.z = -finP * (Math.PI / 2);
+      finRPivot.rotation.z = finP * (Math.PI / 2);
+
+      root.position.y = 0;
+      root.updateMatrixWorld(true);
+      _dpBox.setFromObject(root);
+      if (!_dpBox.isEmpty() && Number.isFinite(_dpBox.min.y)) {
+        root.position.y -= _dpBox.min.y;
+      }
+    };
+    return { root, applyFold, disposables, interactiveMeshes };
+  }
+
+  // 3f. TEAR-STRIP DISPLAY BOX (Exact continuous articulated hinged folding from the user's screen recording!)
+  if (style === 'tear-display') {
+    const frontMats = matFor('back', state.dimensions.length, state.dimensions.height);
+    const topMats = matFor('lid', state.dimensions.length, state.dimensions.width);
+    const leftMats = matFor('left', state.dimensions.width, state.dimensions.height);
+    const rightMats = matFor('right', state.dimensions.width, state.dimensions.height);
+    const botMats = matFor('bottom', state.dimensions.length, state.dimensions.width);
+    [frontMats, topMats, leftMats, rightMats, botMats].forEach((m) => {
+      m.outside.side = THREE.DoubleSide;
+      m.inside.side = THREE.DoubleSide;
+    });
+
+    const tuckH = Math.max(0.24, H * 0.42);
+    const dustW = Math.min(H * 0.48, W * 0.56);
+    const sideEarW = Math.min(H * 0.45, W * 0.48);
+
+    // Base anchored flat on the floor
+    const bot = createSlab(L, W, T, botMats, 'bottom', disposables, interactiveMeshes);
+    bot.position.set(0, T / 2, 0);
+    root.add(bot);
+
+    // Back wall -> side dust flaps -> top lid -> lid dust flaps -> front tuck lip (exact sequence from video!)
+    const bPivot = new THREE.Group();
+    bPivot.position.set(0, T / 2, -W / 2);
+    const backWall = createSlab(L, H, T, frontMats, 'back', disposables, interactiveMeshes, Math.PI, 0);
+    backWall.position.set(0, 0, -H / 2);
+    bPivot.add(backWall);
+
+    const bDustL = new THREE.Group();
+    bDustL.position.set(-L / 2 + T * 0.95, 0, -H / 2);
+    const bDustLSlab = createSlab(dustW, H * 0.92, T * 0.85, leftMats, 'left', disposables, interactiveMeshes);
+    bDustLSlab.position.set(-dustW / 2, 0, 0);
+    bDustL.add(bDustLSlab);
+
+    const bDustR = new THREE.Group();
+    bDustR.position.set(L / 2 - T * 0.95, 0, -H / 2);
+    const bDustRSlab = createSlab(dustW, H * 0.92, T * 0.85, rightMats, 'right', disposables, interactiveMeshes);
+    bDustRSlab.position.set(dustW / 2, 0, 0);
+    bDustR.add(bDustRSlab);
+    bPivot.add(bDustL, bDustR);
+
+    // Top cover hinged along outer -Z edge of back wall (rotX: 0 -> +PI/2)
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, 0, -H);
+    const topLid = createSlab(L, W, T, topMats, 'lid', disposables, interactiveMeshes);
+    topLid.position.set(0, 0, -W / 2);
+    lidPivot.add(topLid);
+
+    // Lid side dust ears (inset slightly so they tuck cleanly inside left/right walls under the lid)
+    const lDust = new THREE.Group();
+    lDust.position.set(-L / 2 + T * 0.95, T * 0.9, -W / 2);
+    const lDustSlab = createSlab(sideEarW, W * 0.9, T * 0.85, leftMats, 'left', disposables, interactiveMeshes);
+    lDustSlab.position.set(-sideEarW / 2, 0, 0);
+    lDust.add(lDustSlab);
+
+    const rDust = new THREE.Group();
+    rDust.position.set(L / 2 - T * 0.95, T * 0.9, -W / 2);
+    const rDustSlab = createSlab(sideEarW, W * 0.9, T * 0.85, rightMats, 'right', disposables, interactiveMeshes);
+    rDustSlab.position.set(sideEarW / 2, 0, 0);
+    rDust.add(rDustSlab);
+    lidPivot.add(lDust, rDust);
+
+    // Rounded top tuck lip hinged along outer -Z edge of lid (inset cleanly inside front wall)
+    const tuckPivot = new THREE.Group();
+    tuckPivot.position.set(0, T * 0.45, -W + T * 0.95);
+    const tShape = new THREE.Shape();
+    const tw = L * 0.9;
+    const tr = Math.min(0.1, tw * 0.12, tuckH * 0.35);
+    tShape.moveTo(-tw / 2, 0);
+    tShape.lineTo(tw / 2, 0);
+    tShape.lineTo(tw / 2, -(tuckH - tr));
+    tShape.quadraticCurveTo(tw / 2, -tuckH, tw / 2 - tr, -tuckH);
+    tShape.lineTo(-tw / 2 + tr, -tuckH);
+    tShape.quadraticCurveTo(-tw / 2, -tuckH, -tw / 2, -(tuckH - tr));
+    tShape.closePath();
+
+    const tGeo = new THREE.ExtrudeGeometry(tShape, { depth: T * 0.88, bevelEnabled: false });
+    tGeo.translate(0, 0, -T * 0.44);
+    tGeo.rotateX(Math.PI / 2);
+    disposables.geometries.push(tGeo);
+    const tMesh = new THREE.Mesh(tGeo, [topMats.outside, edgeMat]);
+    tMesh.castShadow = true;
+    tMesh.receiveShadow = true;
+    tuckPivot.add(tMesh);
+    lidPivot.add(tuckPivot);
+    bPivot.add(lidPivot);
+    root.add(bPivot);
+
+    // Front wall hinged along +Z edge (rotX: 0 -> -PI/2) carrying curved perforated tear strip flush on exterior!
+    const fPivot = new THREE.Group();
+    fPivot.position.set(0, T / 2, W / 2);
+    const frontWall = createSlab(L, H, T, frontMats, 'back', disposables, interactiveMeshes);
+    frontWall.position.set(0, 0, H / 2);
+    fPivot.add(frontWall);
+
+    const perfCurve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(-L * 0.42, -T / 2 - 0.004, H * 0.24),
+      new THREE.Vector3(0, -T / 2 - 0.004, H * 0.72),
+      new THREE.Vector3(L * 0.42, -T / 2 - 0.004, H * 0.24)
+    );
+    const perfGeo = new THREE.BufferGeometry().setFromPoints(perfCurve.getPoints(36));
+    const perfMat = new THREE.LineDashedMaterial({ color: 0x8ea69a, dashSize: 0.06, gapSize: 0.04, transparent: true, opacity: 0.75 });
+    disposables.geometries.push(perfGeo);
+    disposables.materials.push(perfMat);
+    const perfLine = new THREE.Line(perfGeo, perfMat);
+    perfLine.computeLineDistances();
+    fPivot.add(perfLine);
+    root.add(fPivot);
+
+    // Left & right walls hinged along +-L/2 (rotZ: 0 -> -+PI/2) with small front corner tuck ears
+    const lPivot = new THREE.Group();
+    lPivot.position.set(-L / 2, T / 2, 0);
+    const leftWall = createSlab(H, W, T, leftMats, 'left', disposables, interactiveMeshes);
+    leftWall.position.set(-H / 2, 0, 0);
+    lPivot.add(leftWall);
+    root.add(lPivot);
+
+    const rPivot = new THREE.Group();
+    rPivot.position.set(L / 2, T / 2, 0);
+    const rightWall = createSlab(H, W, T, rightMats, 'right', disposables, interactiveMeshes);
+    rightWall.position.set(H / 2, 0, 0);
+    rPivot.add(rightWall);
+    root.add(rPivot);
+
+    const _tdBox = new THREE.Box3();
+    const applyFold = (f: number) => {
+      // Exact choreographed sequence from user's screen recording:
+      // 1) Short side dust flaps lift first (0.02..0.28)
+      // 2) Front, back, left & right walls fold up to 90 deg (0.14..0.52)
+      // 3) Lid side dust ears tuck inward (0.42..0.70)
+      // 4) Top lid swings forward 90 deg (0.58..0.86)
+      // 5) Rounded tuck lip folds neatly inside front wall (0.72..0.96)
+      const bDustP = phase(f, 0.02, 0.28);
+      const wallP = phase(f, 0.14, 0.52);
+      const lDustP = phase(f, 0.42, 0.70);
+      const lidP = phase(f, 0.58, 0.86);
+      const tuckP = phase(f, 0.72, 0.96);
+
+      bDustL.rotation.z = -bDustP * (Math.PI / 2);
+      bDustR.rotation.z = bDustP * (Math.PI / 2);
+      bPivot.rotation.x = wallP * (Math.PI / 2);
+      fPivot.rotation.x = -wallP * (Math.PI / 2);
+      lPivot.rotation.z = -wallP * (Math.PI / 2);
+      rPivot.rotation.z = wallP * (Math.PI / 2);
+      lDust.rotation.z = -lDustP * (Math.PI / 2);
+      rDust.rotation.z = lDustP * (Math.PI / 2);
+      lidPivot.rotation.x = lidP * (Math.PI / 2);
+      tuckPivot.rotation.x = tuckP * (Math.PI / 2);
+
+      root.position.y = 0;
+      root.updateMatrixWorld(true);
+      _tdBox.setFromObject(root);
+      if (!_tdBox.isEmpty() && Number.isFinite(_tdBox.min.y)) {
+        root.position.y -= _tdBox.min.y;
       }
     };
     return { root, applyFold, disposables, interactiveMeshes };

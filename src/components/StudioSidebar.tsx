@@ -52,6 +52,7 @@ import { DielineThumb } from './DielineThumb';
 import type {
   ArtworkElement,
   BarcodeElement,
+  BoardThicknessId,
   BoxCategory,
   BoxDesignState,
   BoxStyleId,
@@ -59,12 +60,27 @@ import type {
   ElementPrintFinish,
   FaceSide,
   ImageElement,
+  MaterialStockId,
   ShapeElement,
   SidebarTab,
   TemplatePreset,
   TextElement,
   UnitSystem,
 } from '../types/studio';
+
+const BOARD_OPTIONS: {
+  id: string;
+  label: string;
+  boardThicknessId: BoardThicknessId;
+  stockId: MaterialStockId;
+}[] = [
+  { id: 'white-sbs', label: 'White SBS paperboard', boardThicknessId: 'card-350', stockId: 'white-matte' },
+  { id: 'kraft-paperboard', label: 'Kraft paperboard', boardThicknessId: 'card-350', stockId: 'kraft' },
+  { id: 'eflute-white', label: 'E-Flute corrugated — white', boardThicknessId: 'flute-e', stockId: 'white-matte' },
+  { id: 'eflute-kraft', label: 'E-Flute corrugated — kraft', boardThicknessId: 'flute-e', stockId: 'corrugated-kraft' },
+  { id: 'rigid-greyboard', label: 'Rigid greyboard — wrapped', boardThicknessId: 'rigid-2mm', stockId: 'greyboard' },
+  { id: 'black-card', label: 'Black card', boardThicknessId: 'card-350', stockId: 'black-matte' },
+];
 
 export const RAIL_TABS: {
   id: SidebarTab;
@@ -347,6 +363,48 @@ export function StudioSidebar(props: StudioSidebarProps) {
     Boolean(styleSpec.hasWindow && design.windowEnabled)
   );
 
+  const selectedBoardOption =
+    BOARD_OPTIONS.find(
+      (opt) => opt.boardThicknessId === design.boardThicknessId && opt.stockId === design.outsideStockId
+    ) ||
+    BOARD_OPTIONS.find((opt) => opt.stockId === design.outsideStockId) ||
+    (design.boardThicknessId === 'flute-e' ? BOARD_OPTIONS[2] : BOARD_OPTIONS[0]);
+
+  const handleSelectBoardOption = (optionId: string) => {
+    const opt = BOARD_OPTIONS.find((o) => o.id === optionId);
+    if (!opt) return;
+    onUpdateDesign((prev) => ({
+      ...prev,
+      boardThicknessId: opt.boardThicknessId,
+      outsideStockId: opt.stockId,
+      insideStockId: opt.stockId,
+      outsideBaseColor: null,
+      insideBaseColor: null,
+      panelColors: {},
+    }));
+  };
+
+  const renderBoardDropdown = () => (
+    <div className="space-y-1.5">
+      <label className="block text-xs font-bold text-slate-900">Board</label>
+      <div className="relative">
+        <select
+          value={selectedBoardOption.id}
+          onChange={(e) => handleSelectBoardOption(e.target.value)}
+          aria-label="Board material"
+          className="w-full cursor-pointer appearance-none rounded-lg border border-slate-300 bg-white py-2 pr-8 pl-3 text-xs font-medium text-slate-900 outline-none transition-colors hover:border-slate-400 focus:border-[#1F7D44] focus:ring-2 focus:ring-[#EBF5EE]"
+        >
+          {BOARD_OPTIONS.map((opt) => (
+            <option key={opt.id} value={opt.id}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+      </div>
+    </div>
+  );
+
   return (
     <aside className="flex h-full w-[308px] shrink-0 flex-col border-l border-slate-200 bg-white">
       <input
@@ -368,6 +426,8 @@ export function StudioSidebar(props: StudioSidebarProps) {
                 Each style has its own dieline. Artwork moves to the matching panel when you switch.
               </p>
             </div>
+
+            {renderBoardDropdown()}
 
             {/* Product Search Bar */}
             <div className="relative">
@@ -676,10 +736,12 @@ export function StudioSidebar(props: StudioSidebarProps) {
               </div>
             )}
 
-            <div className="border-t border-slate-100 pt-4">
-              <div className="mb-2 text-xs font-semibold text-slate-800">
-                Board / Film thickness
-              </div>
+            <div className="space-y-3 border-t border-slate-100 pt-4">
+              {renderBoardDropdown()}
+              <div>
+                <div className="mb-2 text-xs font-semibold text-slate-800">
+                  Board / Film thickness
+                </div>
               <div className="space-y-1.5">
                 {BOARD_THICKNESS_PRESETS.map((b) => {
                   const active = design.boardThicknessId === b.id;
@@ -704,6 +766,7 @@ export function StudioSidebar(props: StudioSidebarProps) {
                     </button>
                   );
                 })}
+                </div>
               </div>
             </div>
 
@@ -1302,6 +1365,11 @@ export function StudioSidebar(props: StudioSidebarProps) {
                 </div>
               </div>
             )}
+
+            {/* Board Preset Dropdown */}
+            <div className="border-t border-slate-100 pt-4">
+              {renderBoardDropdown()}
+            </div>
 
             {/* Base Material Stock Swatches */}
             <div className="border-t border-slate-100 pt-4">

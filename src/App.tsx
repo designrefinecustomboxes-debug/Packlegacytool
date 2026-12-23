@@ -253,6 +253,9 @@ export default function App() {
         dimensions: { ...spec.defaultDimensions },
         boardThicknessId: spec.defaultBoard,
         outsideStockId: spec.defaultStock,
+        insideStockId: spec.defaultStock,
+        outsideBaseColor: null,
+        insideBaseColor: null,
         windowEnabled: Boolean(spec.hasWindow),
         elements: prev.elements.map((el) =>
           validIds.has(el.panelId) ? el : { ...el, panelId: fallbackPanel }
@@ -266,7 +269,8 @@ export default function App() {
         styleId === 'burger-box' ||
         styleId === 'carton-rte' ||
         styleId === 'carton-ste' ||
-        styleId === 'auto-lock'
+        styleId === 'auto-lock' ||
+        styleId === 'cigarette-box'
           ? 0.68
           : styleId === 'gable-box'
           ? 0.72

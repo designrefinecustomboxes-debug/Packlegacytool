@@ -457,6 +457,317 @@ export function generateDieline(
     detailPaths.push({ d: `M ${x1} ${yMid} Q ${x1 - crescent * 0.85} ${yBackMid} ${x1} ${yBackEnd}`, kind: 'fold' });
     creaseLines.push({ x1: x0, y1: yMid, x2: x1, y2: yMid, kind: 'fold' });
     creaseLines.push({ x1: x0 + 6, y1: yBackEnd, x2: x1 - 6, y2: yBackEnd, kind: 'fold' });
+  } else if (styleId === 'cigarette-box') {
+    // Two-piece flip-top cigarette pack dieline: main blank (left) + inner thumb-notch collar insert (right)
+    const sideW = Math.max(18, W * 0.92);
+    const earRise = Math.min(sideW * 0.72, 24);
+    const lidFrontH = Math.max(22, H * 0.26);
+    const lidTopH = W;
+    const frontH = H - lidFrontH;
+    const notchDrop = Math.min(sideW * 0.65, H * 0.16);
+    const tabH = Math.max(16, W * 0.56);
+    const tabInset = Math.min(L * 0.18, 16);
+
+    const x0 = 0;
+    const x1 = L;
+    const yLidTopEdge = earRise;
+    const yLidFold = yLidTopEdge + lidFrontH;
+    const yBackTop = yLidFold + lidTopH;
+    const yBackBot = yBackTop + H;
+    const yFrontTop = yBackBot + W;
+    const yFrontBot = yFrontTop + frontH;
+    const yTabEnd = yFrontBot + tabH;
+
+    // Main blank panels
+    panels.push({ id: 'lid-front', name: 'Lid Front', shortLabel: 'LID FRONT', x: x0, y: yLidTopEdge, w: L, h: lidFrontH, isPrintable: true, role: 'flap' });
+    panels.push({ id: 'lid', name: 'Lid Top', shortLabel: 'LID TOP', x: x0, y: yLidFold, w: L, h: lidTopH, isPrintable: true, role: 'lid' });
+    panels.push({ id: 'back', name: 'Back Wall', shortLabel: 'BACK', x: x0, y: yBackTop, w: L, h: H, isPrintable: true, role: 'wall' });
+    panels.push({ id: 'bottom', name: 'Bottom', shortLabel: 'BOTTOM', x: x0, y: yBackBot, w: L, h: W, isPrintable: true, role: 'base' });
+    panels.push({ id: 'front', name: 'Front Wall', shortLabel: 'FRONT', x: x0, y: yFrontTop, w: L, h: frontH, isPrintable: true, role: 'wall' });
+    panels.push({ id: 'left', name: 'Left Side', shortLabel: 'LEFT', x: -sideW, y: yBackTop, w: sideW, h: H, isPrintable: true, labelVertical: true, role: 'wall' });
+    panels.push({ id: 'right', name: 'Right Side', shortLabel: 'RIGHT', x: x1, y: yBackTop, w: sideW, h: H, isPrintable: true, labelVertical: true, role: 'wall' });
+
+    // Outer cut silhouette with pointed top shoulder ears, beveled side V-notches, tapered front flaps, and bottom tab
+    cutPaths.push(
+      `M ${-sideW} 0` +
+        ` L ${x0} ${yLidTopEdge} L ${x1} ${yLidTopEdge} L ${x1 + sideW} 0` +
+        ` L ${x1 + sideW} ${yBackBot - 4}` +
+        ` L ${x1 + sideW * 0.2} ${yBackBot + W * 0.55}` +
+        ` L ${x1 + sideW} ${yFrontTop + notchDrop}` +
+        ` L ${x1 + sideW} ${yFrontBot - 6}` +
+        ` L ${x1} ${yFrontBot}` +
+        ` L ${x1 - tabInset} ${yFrontBot} L ${x1 - tabInset} ${yTabEnd}` +
+        ` L ${x0 + tabInset} ${yTabEnd} L ${x0 + tabInset} ${yFrontBot}` +
+        ` L ${x0} ${yFrontBot}` +
+        ` L ${-sideW} ${yFrontBot - 6}` +
+        ` L ${-sideW} ${yFrontTop + notchDrop}` +
+        ` L ${-sideW * 0.2} ${yBackBot + W * 0.55}` +
+        ` L ${-sideW} ${yBackBot - 4} Z`
+    );
+
+    // Crisp horizontal & vertical fold crease lines
+    creaseLines.push(
+      { x1: x0, y1: yLidFold, x2: x1, y2: yLidFold, kind: 'fold' },
+      { x1: x0, y1: yBackTop, x2: x1, y2: yBackTop, kind: 'fold' },
+      { x1: x0, y1: yBackBot, x2: x1, y2: yBackBot, kind: 'fold' },
+      { x1: x0, y1: yFrontTop, x2: x1, y2: yFrontTop, kind: 'fold' },
+      { x1: x0 + tabInset, y1: yFrontBot, x2: x1 - tabInset, y2: yFrontBot, kind: 'fold' },
+      { x1: x0, y1: yLidTopEdge, x2: x0, y2: yFrontBot, kind: 'fold' },
+      { x1: x1, y1: yLidTopEdge, x2: x1, y2: yFrontBot, kind: 'fold' }
+    );
+
+    // Standalone Inner Collar Insert (positioned to the right of the main blank)
+    const gap = Math.max(26, sideW * 0.9);
+    const colSide = sideW * 0.68;
+    const colW = L + colSide * 2;
+    const colH = Math.max(38, H * 0.42);
+    const colX = x1 + sideW + gap;
+    const colY = yLidTopEdge + 12;
+    const notchW = L * 0.42;
+    const notchD = colH * 0.44;
+    const notchR = Math.min(8, notchW * 0.22, notchD * 0.35);
+    const nx0 = colX + colSide + (L - notchW) / 2;
+    const nx1 = nx0 + notchW;
+
+    panels.push({ id: 'collar', name: 'Inner Collar', shortLabel: 'COLLAR', x: colX, y: colY, w: colW, h: colH, isPrintable: true, role: 'flap' });
+    flapCutPaths.push(
+      `M ${colX} ${colY}` +
+        ` L ${nx0} ${colY}` +
+        ` L ${nx0} ${colY + notchD - notchR}` +
+        ` Q ${nx0} ${colY + notchD} ${nx0 + notchR} ${colY + notchD}` +
+        ` L ${nx1 - notchR} ${colY + notchD}` +
+        ` Q ${nx1} ${colY + notchD} ${nx1} ${colY + notchD - notchR}` +
+        ` L ${nx1} ${colY}` +
+        ` L ${colX + colW} ${colY}` +
+        ` L ${colX + colW} ${colY + colH}` +
+        ` L ${colX} ${colY + colH} Z`
+    );
+    creaseLines.push(
+      { x1: colX + colSide, y1: colY, x2: colX + colSide, y2: colY + colH, kind: 'fold' },
+      { x1: colX + colSide + L, y1: colY, x2: colX + colSide + L, y2: colY + colH, kind: 'fold' }
+    );
+  } else if (styleId === 'display-tray') {
+    // Kraft Counter Display Tray dieline (Image 2): arched rounded header + tall back + diagonal sloped sides + bottom + front strip w/ side lock tabs
+    const headerH = Math.max(46, H * 0.64);
+    const frontH = Math.max(28, H * 0.44);
+    const sideW = W;
+    const earW = Math.min(frontH * 0.85, 36);
+    const rHdr = Math.min(L * 0.16, headerH * 0.45);
+    const tabW = 14;
+
+    const x0 = 0;
+    const x1 = L;
+    const yHdr = 0;
+    const yBack = headerH;
+    const yBot = yBack + H;
+    const yFront = yBot + W;
+    const yEnd = yFront + frontH;
+
+    panels.push({ id: 'lid', name: 'Arched Header', shortLabel: 'HEADER', x: x0, y: yHdr, w: L, h: headerH, isPrintable: true, role: 'lid' });
+    panels.push({ id: 'back', name: 'Back Wall', shortLabel: 'BACK', x: x0, y: yBack, w: L, h: H, isPrintable: true, role: 'wall' });
+    panels.push({ id: 'bottom', name: 'Tray Base', shortLabel: 'BASE', x: x0, y: yBot, w: L, h: W, isPrintable: true, role: 'base' });
+    panels.push({ id: 'front', name: 'Front Lip', shortLabel: 'FRONT', x: x0, y: yFront, w: L, h: frontH, isPrintable: true, role: 'wall' });
+    panels.push({ id: 'left', name: 'Left Side', shortLabel: 'LEFT', x: -sideW, y: yBack, w: sideW, h: H, isPrintable: true, labelVertical: true, role: 'wall' });
+    panels.push({ id: 'right', name: 'Right Side', shortLabel: 'RIGHT', x: x1, y: yBack, w: sideW, h: H, isPrintable: true, labelVertical: true, role: 'wall' });
+
+    // Rounded arched header + diagonal sloped side walls + lower tray side wings
+    cutPaths.push(
+      `M ${x0} ${yBack}` +
+        ` L ${x0} ${yHdr + rHdr} Q ${x0} ${yHdr} ${x0 + rHdr} ${yHdr}` +
+        ` L ${x1 - rHdr} ${yHdr} Q ${x1} ${yHdr} ${x1} ${yHdr + rHdr}` +
+        ` L ${x1} ${yBack}` +
+        ` L ${x1 + sideW} ${yBack + H * 0.42}` +
+        ` L ${x1 + sideW} ${yBot + earW}` +
+        ` L ${x1} ${yBot + earW}` +
+        ` L ${x1} ${yFront}` +
+        ` L ${x1 + sideW} ${yFront}` +
+        ` L ${x1 + sideW} ${yFront + frontH * 0.35}` +
+        ` L ${x1 + sideW + tabW} ${yFront + frontH * 0.42}` +
+        ` L ${x1 + sideW + tabW} ${yEnd - frontH * 0.28}` +
+        ` L ${x1 + sideW} ${yEnd - frontH * 0.2}` +
+        ` L ${x1 + sideW} ${yEnd}` +
+        ` L ${-sideW} ${yEnd}` +
+        ` L ${-sideW} ${yEnd - frontH * 0.2}` +
+        ` L ${-sideW - tabW} ${yEnd - frontH * 0.28}` +
+        ` L ${-sideW - tabW} ${yFront + frontH * 0.42}` +
+        ` L ${-sideW} ${yFront + frontH * 0.35}` +
+        ` L ${-sideW} ${yFront}` +
+        ` L ${x0} ${yFront}` +
+        ` L ${x0} ${yBot + earW}` +
+        ` L ${-sideW} ${yBot + earW}` +
+        ` L ${-sideW} ${yBack + H * 0.42} Z`
+    );
+
+    creaseLines.push(
+      { x1: x0, y1: yBack, x2: x1, y2: yBack, kind: 'fold' },
+      { x1: x0, y1: yBot, x2: x1, y2: yBot, kind: 'fold' },
+      { x1: x0, y1: yFront, x2: x1, y2: yFront, kind: 'fold' },
+      { x1: x0, y1: yBack, x2: x0, y2: yBot + earW, kind: 'fold' },
+      { x1: x1, y1: yBack, x2: x1, y2: yBot + earW, kind: 'fold' },
+      { x1: x0, y1: yFront, x2: x0, y2: yEnd, kind: 'fold' },
+      { x1: x1, y1: yFront, x2: x1, y2: yEnd, kind: 'fold' }
+    );
+  } else if (styleId === 'display-box') {
+    // Retail Display Box dieline (Image 4): horizontal tube with tall tapered rear header & deep U-scoop front cutout + bottom flaps
+    const glueW = Math.max(15, W * 0.14);
+    const headerH = Math.max(66, H * 0.85);
+    const lockH = Math.max(36, Math.min(L * 0.56, W * 0.42));
+    const shoulder = headerH * 0.45;
+    const xG = 0;
+    const xB = xG + glueW;
+    const xR = xB + L;
+    const xF = xR + W;
+    const xL = xF + L;
+    const yBody = headerH;
+    const yBot = yBody + H;
+    const uW = L * 0.52;
+    const uD = H * 0.48;
+    const uR = Math.min(12, uW * 0.25, uD * 0.35);
+
+    flapCutPaths.push(taperLeft(xG, yBody + 4, glueW, H - 8, 8));
+    panels.push({ id: 'back', name: 'Back Wall', shortLabel: 'BACK', x: xB, y: yBody, w: L, h: H, isPrintable: true, role: 'wall' });
+    panels.push({ id: 'lid', name: 'Header Card', shortLabel: 'HEADER', x: xB, y: 0, w: L, h: headerH, isPrintable: true, role: 'lid' });
+    panels.push({ id: 'right', name: 'Right Side', shortLabel: 'RIGHT', x: xR, y: yBody, w: W, h: H, isPrintable: true, role: 'wall' });
+    panels.push({ id: 'front', name: 'Front Scoop', shortLabel: 'FRONT', x: xF, y: yBody, w: L, h: H, isPrintable: true, role: 'wall' });
+    panels.push({ id: 'left', name: 'Left Side', shortLabel: 'LEFT', x: xL, y: yBody, w: W, h: H, isPrintable: true, role: 'wall' });
+
+    // Tall tapered rear header card silhouette
+    cutPaths.push(
+      `M ${xB} ${yBody} L ${xB} ${shoulder} L ${xB + L * 0.16} 0 L ${xB + L * 0.84} 0 L ${xB + L} ${shoulder} L ${xB + L} ${yBody}`
+    );
+    // Right side top + Front U-scoop cutout + Left side top
+    const ux0 = xF + (L - uW) / 2;
+    const ux1 = ux0 + uW;
+    cutPaths.push(
+      `M ${xR} ${yBody} L ${xF} ${yBody} L ${ux0} ${yBody}` +
+        ` L ${ux0} ${yBody + uD - uR} Q ${ux0} ${yBody + uD} ${ux0 + uR} ${yBody + uD}` +
+        ` L ${ux1 - uR} ${yBody + uD} Q ${ux1} ${yBody + uD} ${ux1} ${yBody + uD - uR}` +
+        ` L ${ux1} ${yBody} L ${xL} ${yBody} L ${xL + W} ${yBody} L ${xL + W} ${yBot}`
+    );
+    // Crash-lock bottom flaps
+    flapCutPaths.push(autoLockFlap(xB, yBot, L, lockH));
+    flapCutPaths.push(dustBottom(xR, yBot, W, lockH * 0.86));
+    flapCutPaths.push(autoLockFlap(xF, yBot, L, lockH));
+    flapCutPaths.push(dustBottom(xL, yBot, W, lockH * 0.86));
+
+    creaseLines.push(
+      { x1: xB, y1: yBody, x2: xL + W, y2: yBody, kind: 'fold' },
+      { x1: xB, y1: yBot, x2: xL + W, y2: yBot, kind: 'fold' },
+      { x1: xB, y1: yBody, x2: xB, y2: yBot, kind: 'fold' },
+      { x1: xR, y1: yBody, x2: xR, y2: yBot, kind: 'fold' },
+      { x1: xF, y1: yBody, x2: xF, y2: yBot, kind: 'fold' },
+      { x1: xL, y1: yBody, x2: xL, y2: yBot, kind: 'fold' }
+    );
+  } else if (styleId === 'dispenser-box') {
+    // Gravity-feed Dispenser Display Box dieline (Image 6): tube w/ top tuck lid, front arch cutout, & curved bottom scoop tray!
+    const tuckH = Math.max(22, W * 0.34);
+    const dustH = Math.max(24, W * 0.56);
+    const trayOut = Math.max(46, W * 0.68);
+    const archH = Math.min(H * 0.36, L * 0.52);
+
+    const xL = 0;
+    const xF = W;
+    const xR = xF + L;
+    const xB = xR + W;
+    const yBody = tuckH + W;
+    const yBot = yBody + H;
+
+    panels.push({ id: 'left', name: 'Left Side', shortLabel: 'LEFT', x: xL, y: yBody, w: W, h: H, isPrintable: true, labelVertical: true, role: 'wall' });
+    panels.push({ id: 'front', name: 'Front Face', shortLabel: 'FRONT', x: xF, y: yBody, w: L, h: H, isPrintable: true, role: 'wall' });
+    panels.push({ id: 'right', name: 'Right Side', shortLabel: 'RIGHT', x: xR, y: yBody, w: W, h: H, isPrintable: true, labelVertical: true, role: 'wall' });
+    panels.push({ id: 'back', name: 'Back Wall', shortLabel: 'BACK', x: xB, y: yBody, w: L, h: H, isPrintable: true, role: 'wall' });
+    panels.push({ id: 'lid', name: 'Top Lid', shortLabel: 'TOP', x: xF, y: tuckH, w: L, h: W, isPrintable: true, role: 'lid' });
+    panels.push({ id: 'bottom', name: 'Scoop Tray', shortLabel: 'TRAY', x: xB, y: yBot, w: L, h: W + trayOut, isPrintable: true, role: 'base' });
+
+    // Top tuck lid + dust flaps
+    flapCutPaths.push(roundedTopFlap(xF + 2, 0, L - 4, tuckH, 9));
+    flapCutPaths.push(dustTop(xL, yBody - dustH, W, dustH));
+    flapCutPaths.push(dustTop(xR, yBody - dustH, W, dustH));
+    cutPaths.push(`M ${xF} ${tuckH} L ${xF} ${yBody} M ${xR} ${tuckH} L ${xR} ${yBody} M ${xB} ${yBody} L ${xB + L} ${yBody}`);
+
+    // Front wall with wide semicircular arch cutout at bottom + side walls + back wall
+    cutPaths.push(
+      `M ${xL} ${yBody} L ${xL} ${yBot} L ${xF} ${yBot}` +
+        ` A ${L / 2} ${archH} 0 0 1 ${xR} ${yBot}` +
+        ` L ${xR + W} ${yBot} L ${xB} ${yBot}`
+    );
+    // Curved projecting dispenser bottom tray attached to back wall + side quarter-circle retainer fins
+    const wingW = Math.min(34, W * 0.42);
+    flapCutPaths.push(
+      `M ${xB} ${yBot} L ${xB + L} ${yBot}` +
+        ` L ${xB + L} ${yBot + W}` +
+        ` L ${xB + L + wingW} ${yBot + W}` +
+        ` Q ${xB + L + wingW * 0.88} ${yBot + W + trayOut * 0.72} ${xB + L} ${yBot + W + trayOut * 0.72}` +
+        ` Q ${xB + L / 2} ${yBot + W + trayOut * 1.18} ${xB} ${yBot + W + trayOut * 0.72}` +
+        ` Q ${xB - wingW * 0.88} ${yBot + W + trayOut * 0.72} ${xB - wingW} ${yBot + W}` +
+        ` L ${xB} ${yBot + W} Z`
+    );
+    cutPaths.push(`M ${xB + L} ${yBody} L ${xB + L} ${yBot}`);
+
+    creaseLines.push(
+      { x1: xF, y1: tuckH, x2: xR, y2: tuckH, kind: 'fold' },
+      { x1: xL, y1: yBody, x2: xB + L, y2: yBody, kind: 'fold' },
+      { x1: xB, y1: yBot, x2: xB + L, y2: yBot, kind: 'fold' },
+      { x1: xB, y1: yBot + W, x2: xB + L, y2: yBot + W, kind: 'fold' },
+      { x1: xF, y1: yBody, x2: xF, y2: yBot, kind: 'fold' },
+      { x1: xR, y1: yBody, x2: xR, y2: yBot, kind: 'fold' },
+      { x1: xB, y1: yBody, x2: xB, y2: yBot, kind: 'fold' }
+    );
+  } else if (styleId === 'tear-display') {
+    // Perforated Tear-Strip Display Box dieline (Image 4): rounded top lip, angled shoulders, side dust flaps, wide side panels, bottom panel + curved tear perforation
+    const lipH = Math.max(24, H * 0.28);
+    const neckH = Math.max(22, H * 0.24);
+    const lipInset = Math.min(L * 0.12, 16);
+    const dustW = Math.min(H * 0.44, 34);
+    const sideW = Math.max(46, H * 0.96);
+
+    const x0 = 0;
+    const x1 = L;
+    const yLip = 0;
+    const yNeck = lipH;
+    const yTopLid = yNeck + neckH;
+    const yBack = yTopLid + W;
+    const yBot = yBack + H;
+    const yEnd = yBot + W;
+
+    panels.push({ id: 'tuck', name: 'Top Tuck Lip', shortLabel: 'TUCK LIP', x: x0 + lipInset, y: yLip, w: L - lipInset * 2, h: lipH + neckH, isPrintable: true, role: 'tuck' });
+    panels.push({ id: 'lid', name: 'Top Cover', shortLabel: 'TOP', x: x0, y: yTopLid, w: L, h: W, isPrintable: true, role: 'lid' });
+    panels.push({ id: 'back', name: 'Back Wall', shortLabel: 'BACK', x: x0, y: yBack, w: L, h: H, isPrintable: true, role: 'wall' });
+    panels.push({ id: 'bottom', name: 'Base', shortLabel: 'BASE', x: x0, y: yBot, w: L, h: W, isPrintable: true, role: 'base' });
+    panels.push({ id: 'left', name: 'Left Side', shortLabel: 'LEFT', x: -sideW, y: yBot, w: sideW, h: W, isPrintable: true, labelVertical: true, role: 'wall' });
+    panels.push({ id: 'right', name: 'Right Side', shortLabel: 'RIGHT', x: x1, y: yBot, w: sideW, h: W, isPrintable: true, labelVertical: true, role: 'wall' });
+
+    // Rounded top tuck lip + angled shoulders + side dust ears + wide base side wings
+    const rLip = 10;
+    cutPaths.push(
+      `M ${x0} ${yTopLid}` +
+        ` L ${x0 + lipInset} ${yNeck}` +
+        ` L ${x0 + lipInset} ${yLip + rLip} Q ${x0 + lipInset} ${yLip} ${x0 + lipInset + rLip} ${yLip}` +
+        ` L ${x1 - lipInset - rLip} ${yLip} Q ${x1 - lipInset} ${yLip} ${x1 - lipInset} ${yLip + rLip}` +
+        ` L ${x1 - lipInset} ${yNeck}` +
+        ` L ${x1} ${yTopLid}` +
+        ` L ${x1} ${yBack}` +
+        ` L ${x1 + dustW} ${yBack} L ${x1 + dustW} ${yBot - 6} L ${x1} ${yBot}` +
+        ` L ${x1 + sideW} ${yBot + 4} L ${x1 + sideW} ${yEnd - 4} L ${x1} ${yEnd}` +
+        ` L ${x1} ${yEnd + H * 0.56} L ${x0} ${yEnd + H * 0.56} L ${x0} ${yEnd}` +
+        ` L ${-sideW} ${yEnd - 4} L ${-sideW} ${yBot + 4} L ${x0} ${yBot}` +
+        ` L ${-dustW} ${yBot - 6} L ${-dustW} ${yBack} L ${x0} ${yBack} Z`
+    );
+
+    // Curved tear-strip perforation arc across the front display panel
+    detailPaths.push({
+      d: `M ${x0 + 10} ${yEnd + H * 0.14} Q ${x0 + L / 2} ${yEnd + H * 0.46} ${x1 - 10} ${yEnd + H * 0.14}`,
+      kind: 'detail',
+    });
+
+    creaseLines.push(
+      { x1: x0, y1: yTopLid, x2: x1, y2: yTopLid, kind: 'fold' },
+      { x1: x0, y1: yBack, x2: x1, y2: yBack, kind: 'fold' },
+      { x1: x0, y1: yBot, x2: x1, y2: yBot, kind: 'fold' },
+      { x1: x0, y1: yEnd, x2: x1, y2: yEnd, kind: 'fold' },
+      { x1: x0, y1: yBot, x2: x0, y2: yEnd, kind: 'fold' },
+      { x1: x1, y1: yBot, x2: x1, y2: yEnd, kind: 'fold' }
+    );
   } else if (styleId === 'shipping-rsc') {
     const glueW = Math.max(22, W * 0.16);
     const flapH = W * 0.5;
