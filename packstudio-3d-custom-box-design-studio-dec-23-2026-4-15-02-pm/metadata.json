@@ -1,0 +1,6 @@
+{
+  "name": "PackStudio — 3D Custom Box Design Studio",
+  "description": "Design custom mailer boxes, folding cartons, rigid boxes, shipping boxes, bakery boxes, and pouches with a live 2D dieline editor, real-time 3D folding preview, realistic paper stocks, foil & spot UV finishes, and print-ready SVG/PDF exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
